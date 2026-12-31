@@ -30,6 +30,11 @@ on_grid_key(GtkEventControllerKey *ctrl, guint keyval, guint keycode, GdkModifie
 {
     (void)keycode;
     (void)data;
+    if (keyval == GDK_KEY_Escape) {
+        GtkWidget *wrapper = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(ctrl));
+        gtk_widget_activate_action(wrapper, "app.exit-grid", NULL);
+        return TRUE;
+    }
     if (!(state & GDK_ALT_MASK))
         return FALSE;
 
@@ -217,15 +222,26 @@ grid_exit(GtkWidget *outer_stack, GtkWidget *split, SessionList *sessions)
         if (!s || s->parent_id != 0)
             continue; /* children share parent terminal, not in grid */
         GtkWidget *frame = gtk_widget_get_parent(s->terminal);
+        char       name[32];
+        g_snprintf(name, sizeof(name), "session-%d", s->id);
 
         session_set_grid_frame(s, NULL);
-        g_object_ref(s->terminal);
-        gtk_frame_set_child(GTK_FRAME(frame), NULL);
-
-        char name[32];
-        g_snprintf(name, sizeof(name), "session-%d", s->id);
-        gtk_stack_add_named(GTK_STACK(inner_stack), s->terminal, name);
-        g_object_unref(s->terminal);
+        if (frame && GTK_IS_FRAME(frame)) {
+            /* Keep the terminal alive while moving it from the tile frame back
+               to the inner stack. Dropping the last ref between those two
+               operations destroys the VTE widget and leaves the window blank. */
+            g_object_ref(s->terminal);
+            gtk_frame_set_child(GTK_FRAME(frame), NULL);
+            if (!gtk_stack_get_child_by_name(GTK_STACK(inner_stack), name))
+                gtk_stack_add_named(GTK_STACK(inner_stack), s->terminal, name);
+            g_object_unref(s->terminal);
+        } else if (!gtk_stack_get_child_by_name(GTK_STACK(inner_stack), name)) {
+            /* Sessions created while grid was open are already in inner_stack,
+               but guard against a detached terminal here too. */
+            g_object_ref(s->terminal);
+            gtk_stack_add_named(GTK_STACK(inner_stack), s->terminal, name);
+            g_object_unref(s->terminal);
+        }
     }
 
     GtkListBox    *lb  = g_object_get_data(G_OBJECT(split), "gattn-listbox");

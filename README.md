@@ -6,9 +6,9 @@ Attention-grabbing session manager for agentic programming on GNOME.
 
 Inspired by [attn](https://github.com/victorarias/attn).
 
-Monitors multiple Claude Code sessions in a sidebar, highlights when one needs your attention, and lets you switch between them without leaving the keyboard.
+gattn targets **OpenCode and Pi** — it is no longer a Claude Code session manager. It monitors multiple OpenCode and Pi sessions in a sidebar, highlights when one needs your attention, and lets you switch between them without leaving the keyboard. The default agent for new sessions is configurable under **Preferences → Agent** (OpenCode, Pi, or a custom command).
 
-![screenshot](img/main.png)
+![gattn showing OpenCode and Pi sessions](img/main.png)
 
 ## Features
 
@@ -36,7 +36,9 @@ Everything is reachable without a mouse:
 |---|---|
 | `Ctrl+N` | New session |
 | `Ctrl+Shift+W` | Close session |
-| `Ctrl+Shift+R` | Resume latest Claude session in current directory |
+| `Ctrl+Shift+R` | Resume latest OpenCode / Pi session in current directory |
+| `Ctrl+Shift+K` | Fork the selected session (Pi and OpenCode) |
+| `Ctrl+Shift+O` | Open the current session's folder |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous session |
 | `Alt+↑` / `Alt+↓` or `Alt+K` / `Alt+J` | Previous / next session |
 | `Alt+←` / `Alt+→` or `Alt+H` / `Alt+L` | Focus sidebar / terminal |
@@ -59,8 +61,8 @@ Everything is reachable without a mouse:
 | `Alt+L` / `Alt+→` | Focus source view |
 | `Alt+K` / `Alt+↑` | Previous file |
 | `Alt+J` / `Alt+↓` | Next file |
-| `Alt+E` | Explain diff in Claude |
-| `Alt+U` | Use diff in Claude prompt |
+| `Alt+E` | Explain diff in the agent session |
+| `Alt+U` | Use diff in the agent prompt |
 | `Alt+T` | Open in external diff tool |
 
 ### Grid view
@@ -75,11 +77,9 @@ Everything is reachable without a mouse:
 
 ![diff view](img/diff.png)
 
-<!-- TODO: explain / reuse buttons — open the diff in Claude to get an explanation or paste it into a new session -->
-
 ### Sub-agent monitoring
 
-When a Claude session spawns sub-agents (parallel tasks), they appear indented under their parent in the sidebar with a robot icon. Their state dots follow the same colour scheme. Long executable paths are shortened to `/.../name` to keep the sidebar readable. Sub-agents that block on a question turn red, making it easy to spot which one needs a decision — use `Ctrl+Shift+A` to jump straight to it.
+When an OpenCode or Pi session spawns sub-agents or tool processes, they appear indented under their parent in the sidebar with a robot icon. Their state dots follow the same colour scheme. Long executable paths are shortened to `/.../name` to keep the sidebar readable. Sub-agents that block on a question turn red, making it easy to spot which one needs a decision — use `Ctrl+Shift+A` to jump straight to it.
 
 Hovering a spawned process (a sub-agent, or any subprocess of a shell) reveals two buttons: terminate it gracefully (`SIGTERM`), or force-kill it (`SIGKILL`) when it will not go quietly. The row disappears once the process is gone.
 
@@ -117,6 +117,8 @@ meson setup build && ninja -C build && ./build/gattn
 ## Requirements
 
 GTK 4 · libadwaita · VTE (gtk4 variant) · GtkSourceView 5
+
+Agents (optional at build time, required to launch sessions): OpenCode and/or Pi on `PATH`. The Nix flake includes OpenCode in the dev shell and packaged runtime; Pi can be installed with its own installer (`pi.dev`).
 
 ## Versioning
 

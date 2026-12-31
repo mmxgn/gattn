@@ -1,5 +1,7 @@
 #include "notify.h"
+#include "agents.h"
 #include <gio/gio.h>
+#include <string.h>
 
 typedef struct {
     AdwToastOverlay *overlay;
@@ -34,9 +36,9 @@ dbus_notify(const char *body)
 static void
 on_state_changed(Session *s, gpointer data)
 {
-    if (s->state != SESSION_NEEDS_INPUT)
+    if (s->state != SESSION_NEEDS_INPUT && s->state != SESSION_BLOCKED)
         return;
-    if (strcmp(s->name, "claude") != 0)
+    if (!agent_is_agent(s->agent))
         return; /* color dot handles shell attention */
 
     NotifyCtx *ctx = data;
@@ -44,8 +46,9 @@ on_state_changed(Session *s, gpointer data)
     if (win && gtk_window_is_active(win))
         return; /* focused: color dot is enough */
 
-    char msg[128];
-    g_snprintf(msg, sizeof(msg), "%s needs input", s->name);
+    char msg[160];
+    g_snprintf(msg, sizeof(msg), "%s %s", s->name,
+               s->state == SESSION_BLOCKED ? "is blocked" : "needs input");
     dbus_notify(msg);
 }
 

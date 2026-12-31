@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include "agents.h"
 #include "notify.h"
 #include "prefs_store.h"
 #include "recents.h"
@@ -45,6 +46,7 @@ static struct {
 
 static GSimpleAction   *exit_grid_act;
 static GtkToggleButton *grid_btn;
+static gboolean         restoring_sessions;
 
 static void apply_prefs_to_terminal(VteTerminal *t, const GattnPrefs *p);
 
@@ -77,10 +79,8 @@ on_grid_back(GtkButton *btn, gpointer d)
 
 /* Actions whose Alt+arrow accels clash with grid tile navigation */
 static const char *const grid_blocked_actions[] = {
-    "focus-sidebar",
-    "focus-content",
-    "next-session",
-    "prev-session",
+    "focus-sidebar", "focus-content", "next-session", "prev-session",
+    "new-session",   "close-session", "fork-session", "open-shell-here",
 };
 
 static void
@@ -235,30 +235,57 @@ on_jump_last(GSimpleAction *a, GVariant *p, gpointer d)
         gtk_list_box_select_row(lb, last);
 }
 
+static GtkListBoxRow *
+top_level_row_for(GtkListBox *lb, Session *s)
+{
+    if (!s)
+        return NULL;
+    int want_id = s->parent_id ? s->parent_id : s->id;
+    for (int i = 0;; i++) {
+        GtkListBoxRow *r = gtk_list_box_get_row_at_index(lb, i);
+        if (!r)
+            break;
+        Session *rs = g_object_get_data(G_OBJECT(r), "gattn-session");
+        if (rs && rs->id == want_id && rs->parent_id == 0)
+            return r;
+    }
+    return NULL;
+}
+
 static void
 on_next_unattended(GSimpleAction *a, GVariant *p, gpointer d)
 {
     (void)a;
     (void)p;
     (void)d;
-    GtkListBox    *lb       = get_lb();
+    GtkListBox *lb         = get_lb();
+    int         total_rows = 0;
+    for (int i = 0;; i++) {
+        if (!gtk_list_box_get_row_at_index(lb, i))
+            break;
+        total_rows++;
+    }
+    if (total_rows == 0)
+        return;
     GtkListBoxRow *cur      = gtk_list_box_get_selected_row(lb);
     int            start    = cur ? gtk_list_box_row_get_index(cur) + 1 : 0;
-    int            n        = sessions.count;
     GtkListBoxRow *fallback = NULL;
-    for (int i = 0; i < n; i++) {
-        GtkListBoxRow *row = gtk_list_box_get_row_at_index(lb, (start + i) % n);
+    for (int i = 0; i < total_rows; i++) {
+        GtkListBoxRow *row = gtk_list_box_get_row_at_index(lb, (start + i) % total_rows);
         if (!row)
             continue;
         Session *s = g_object_get_data(G_OBJECT(row), "gattn-session");
         if (!s)
             continue;
+        GtkListBoxRow *target = (s->parent_id != 0) ? top_level_row_for(lb, s) : row;
+        if (!target)
+            continue;
         if (s->state == SESSION_BLOCKED) {
-            gtk_list_box_select_row(lb, row);
+            gtk_list_box_select_row(lb, target);
             return;
         }
-        if (s->state == SESSION_NEEDS_INPUT && !fallback)
-            fallback = row;
+        if (s->state == SESSION_NEEDS_INPUT && s->parent_id == 0 && !fallback)
+            fallback = target;
     }
     if (fallback)
         gtk_list_box_select_row(lb, fallback);
@@ -292,31 +319,33 @@ on_child_spawned(int child_pid, int parent_id, gpointer data)
     g_snprintf(cmdline_path, sizeof(cmdline_path), "/proc/%d/cmdline", child_pid);
     char *raw     = NULL;
     gsize raw_len = 0;
-    if (g_file_get_contents(cmdline_path, &raw, &raw_len, NULL) && raw_len > 0) {
-        for (gsize i = 0; i + 1 < raw_len; i++)
-            if (raw[i] == '\0')
-                raw[i] = ' ';
-        raw[raw_len - 1] = '\0';
-        g_strstrip(raw);
-        g_strlcpy(full_cmd, raw, sizeof(full_cmd));
-        /* shorten absolute paths: /a/b/exe args → /.../exe args */
-        if (raw[0] == '/') {
-            char *sp   = strchr(raw, ' ');
-            char *base = strrchr(sp ? (char[]){ 0 } : raw, '/');
-            if (!sp)
-                base = strrchr(raw, '/');
-            else {
-                char tmp = *sp;
-                *sp      = '\0';
-                base     = strrchr(raw, '/');
-                *sp      = tmp;
-            }
-            if (base && base != raw)
-                g_snprintf(name, sizeof(name), "/.../%s", base + 1);
-            else
+    if (g_file_get_contents(cmdline_path, &raw, &raw_len, NULL)) {
+        if (raw_len > 0) {
+            for (gsize i = 0; i + 1 < raw_len; i++)
+                if (raw[i] == '\0')
+                    raw[i] = ' ';
+            raw[raw_len - 1] = '\0';
+            g_strstrip(raw);
+            g_strlcpy(full_cmd, raw, sizeof(full_cmd));
+            /* shorten absolute paths: /a/b/exe args → /.../exe args */
+            if (raw[0] == '/') {
+                char *sp   = strchr(raw, ' ');
+                char *base = NULL;
+                if (!sp) {
+                    base = strrchr(raw, '/');
+                } else {
+                    char tmp = *sp;
+                    *sp      = '\0';
+                    base     = strrchr(raw, '/');
+                    *sp      = tmp;
+                }
+                if (base && base != raw)
+                    g_snprintf(name, sizeof(name), "/.../%s", base + 1);
+                else
+                    g_strlcpy(name, raw, sizeof(name));
+            } else {
                 g_strlcpy(name, raw, sizeof(name));
-        } else {
-            g_strlcpy(name, raw, sizeof(name));
+            }
         }
         g_free(raw);
     }
@@ -326,13 +355,15 @@ on_child_spawned(int child_pid, int parent_id, gpointer data)
         return;
     child->parent_id = parent_id;
     child->pid       = child_pid;
+    child->agent     = AGENT_NONE;
     if (full_cmd[0])
         g_strlcpy(child->cmd, full_cmd, sizeof(child->cmd));
-    child->is_robot = g_ascii_strncasecmp(parent->name, "claude", 6) == 0
-                      || g_ascii_strncasecmp(parent->cmd, "claude", 6) == 0;
+    child->is_robot = agent_is_agent(parent->agent);
     child->terminal = parent->terminal;
-    if (parent->cwd[0])
+    if (parent->cwd[0]) {
         g_strlcpy(child->cwd, parent->cwd, sizeof(child->cwd));
+        g_strlcpy(child->launch_dir, parent->cwd, sizeof(child->launch_dir));
+    }
     sidebar_add_session(app.split, child);
     state_detector_start_child(child);
 }
@@ -364,6 +395,12 @@ on_session_cleanup(GtkWidget *term, int status, gpointer data)
     Session *s  = data;
     int      id = s->id;
 
+    /* Grid tiles hold VTE widgets directly and keep Session* in GridNav;
+       return to split view before tearing this session down. */
+    if (app.outer_stack
+        && g_strcmp0(gtk_stack_get_visible_child_name(GTK_STACK(app.outer_stack)), "grid") == 0)
+        toggle_grid();
+
     /* stop detector before any array shifts */
     state_detector_stop(s);
 
@@ -389,12 +426,21 @@ on_session_cleanup(GtkWidget *term, int status, gpointer data)
 
 /* -- session creation -- */
 
-/* Create, spawn, and wire up a session without adding it to the sidebar.
-   Caller sets is_fork / fork_parent_id before calling sidebar_add_session. */
-static Session *
-spawn_session(const char *cmd, const char *working_dir, const char *preserved_name)
+static void
+on_session_meta_changed(Session *s, gpointer data)
 {
-    char name[64] = "shell";
+    (void)s;
+    (void)data;
+    if (!restoring_sessions)
+        sessions_save(&sessions);
+}
+
+/* Create, spawn, and wire up a session without adding it to the sidebar. */
+static Session *
+spawn_session(const char *cmd, const char *working_dir, const char *preserved_name, AgentKind agent,
+              const char *session_id)
+{
+    char name[128] = "shell";
     if (preserved_name && *preserved_name) {
         g_strlcpy(name, preserved_name, sizeof(name));
     } else if (cmd && *cmd) {
@@ -409,14 +455,24 @@ spawn_session(const char *cmd, const char *working_dir, const char *preserved_na
     Session *s = session_create(&sessions, name);
     if (!s)
         return NULL;
+    if (agent == AGENT_NONE && cmd && *cmd)
+        agent = agent_from_cmd(cmd);
+    s->agent                 = agent;
     s->on_child_spawned      = on_child_spawned;
     s->on_child_spawned_data = NULL;
     s->on_child_exited       = on_child_exited;
     s->on_child_exited_data  = NULL;
+    s->on_meta_changed       = on_session_meta_changed;
+    s->on_meta_changed_data  = NULL;
     if (cmd && *cmd)
         g_strlcpy(s->cmd, cmd, sizeof(s->cmd));
-    if (working_dir)
+    if (session_id && *session_id)
+        g_strlcpy(s->session_id, session_id, sizeof(s->session_id));
+    if (working_dir) {
         g_strlcpy(s->cwd, working_dir, sizeof(s->cwd));
+        g_strlcpy(s->launch_dir, working_dir, sizeof(s->launch_dir));
+    }
+    s->spawned_at_ms = g_get_real_time() / 1000;
     session_spawn(s, (cmd && *cmd) ? cmd : NULL, working_dir);
     GattnPrefs prefs = prefs_load();
     apply_prefs_to_terminal(VTE_TERMINAL(s->terminal), &prefs);
@@ -428,15 +484,16 @@ spawn_session(const char *cmd, const char *working_dir, const char *preserved_na
 
 static void
 add_session_named(GtkWidget *split, const char *cmd, const char *working_dir,
-                  const char *preserved_name)
+                  const char *preserved_name, AgentKind agent, const char *session_id)
 {
-    Session *s = spawn_session(cmd, working_dir, preserved_name);
+    Session *s = spawn_session(cmd, working_dir, preserved_name, agent, session_id);
     if (!s)
         return;
     if (working_dir)
         recents_add(working_dir);
     sidebar_add_session(split, s);
-    sessions_save(&sessions);
+    if (!restoring_sessions)
+        sessions_save(&sessions);
 }
 
 /* -- fork session -- */
@@ -444,54 +501,50 @@ add_session_named(GtkWidget *split, const char *cmd, const char *working_dir,
 static void
 add_fork_session(GtkWidget *split, Session *parent)
 {
-    /* Find the most-recently-modified .jsonl in the parent's claude project dir.
-       The active session is writing to it, so it will always be the freshest. */
-    char cmd[256] = "claude";
-
-    char *encoded = g_strdup(parent->cwd);
-    for (char *c = encoded; *c; c++)
-        if (*c == '/') *c = '-';
-    char *proj_dir = g_strdup_printf("%s/.claude/projects/%s",
-                                     g_get_home_dir(), encoded);
-    g_free(encoded);
-
-    GDir *dir = g_dir_open(proj_dir, 0, NULL);
-    if (dir) {
-        const char *entry;
-        char        best[64] = "";
-        time_t      best_mt  = 0;
-        while ((entry = g_dir_read_name(dir))) {
-            if (!g_str_has_suffix(entry, ".jsonl"))
-                continue;
-            char    *full = g_build_filename(proj_dir, entry, NULL);
-            GStatBuf st;
-            if (g_stat(full, &st) == 0 && st.st_mtime > best_mt) {
-                best_mt = st.st_mtime;
-                g_strlcpy(best, entry, sizeof(best));
-            }
-            g_free(full);
-        }
-        g_dir_close(dir);
-        if (best[0]) {
-            best[strlen(best) - 6] = '\0'; /* strip .jsonl */
-            g_snprintf(cmd, sizeof(cmd), "claude --resume %s", best);
+    if (parent && parent->agent == AGENT_OPENCODE && !parent->session_id[0])
+        agent_discover_session(parent);
+    if (!parent || !agent_supports_fork(parent->agent) || !parent->session_id[0]) {
+        if (app.overlay)
+            adw_toast_overlay_add_toast(app.overlay, adw_toast_new("Cannot fork this session"));
+        return;
+    }
+    char *new_sid = NULL;
+    char *cmd     = agent_fork_cmd(parent->agent, parent->session_id, parent->cwd, &new_sid);
+    if (!cmd) {
+        g_free(new_sid);
+        if (app.overlay)
+            adw_toast_overlay_add_toast(app.overlay, adw_toast_new("Could not fork this session"));
+        return;
+    }
+    Session *s = spawn_session(cmd, parent->cwd, NULL, parent->agent, new_sid);
+    g_free(cmd);
+    if (!s) {
+        g_free(new_sid);
+        return;
+    }
+    if (new_sid && new_sid[0]) {
+        char *resume = agent_resume_cmd(parent->agent, new_sid);
+        if (resume) {
+            g_strlcpy(s->cmd, resume, sizeof(s->cmd));
+            g_free(resume);
         }
     }
-    g_free(proj_dir);
-
-    Session *s = spawn_session(cmd, parent->cwd, NULL);
-    if (!s)
-        return;
+    g_free(new_sid);
     s->is_fork        = TRUE;
     s->fork_parent_id = parent->id;
+    g_strlcpy(s->fork_parent_session_id, parent->session_id, sizeof(s->fork_parent_session_id));
+    g_strlcpy(s->fork_parent_dir, parent->cwd, sizeof(s->fork_parent_dir));
     sidebar_add_session(split, s);
-    sessions_save(&sessions);
+    if (!restoring_sessions)
+        sessions_save(&sessions);
 }
 
 static void
 on_fork_session(GSimpleAction *a, GVariant *p, gpointer d)
 {
-    (void)a; (void)p; (void)d;
+    (void)a;
+    (void)p;
+    (void)d;
     Session *parent = selected_session();
     if (!parent || !parent->cwd[0])
         return;
@@ -501,7 +554,7 @@ on_fork_session(GSimpleAction *a, GVariant *p, gpointer d)
 static inline void
 add_session(GtkWidget *split, const char *cmd, const char *working_dir)
 {
-    add_session_named(split, cmd, working_dir, NULL);
+    add_session_named(split, cmd, working_dir, NULL, agent_from_cmd(cmd), NULL);
 }
 
 static void
@@ -527,35 +580,10 @@ on_fork_requested(Session *parent, GtkWidget *split, gpointer data)
 }
 
 static void
-on_session_picked(const char *cmd, const char *dir, gpointer data)
+on_session_picked(const char *cmd, const char *dir, AgentKind agent, const char *session_id,
+                  gpointer data)
 {
-    add_session((GtkWidget *)data, cmd, dir);
-
-    /* Restore any saved fork sessions that belong to this directory */
-    SavedSession saved[32];
-    int          nsaved = sessions_load(saved, 32);
-    for (int i = 0; i < nsaved; i++) {
-        if (!saved[i].fork_parent_dir[0] || strcmp(saved[i].fork_parent_dir, dir) != 0)
-            continue;
-        /* Find the parent session we just created (matching cwd) */
-        Session *parent = NULL;
-        for (int j = 0; j < sessions.count; j++) {
-            Session *s = sessions.items[j];
-            if (s && !s->is_fork && !s->is_robot && strcmp(s->cwd, dir) == 0) {
-                parent = s;
-                break;
-            }
-        }
-        if (!parent)
-            continue;
-        Session *fork_s = spawn_session(saved[i].cmd, saved[i].dir,
-                                        saved[i].name[0] ? saved[i].name : NULL);
-        if (!fork_s)
-            continue;
-        fork_s->is_fork        = TRUE;
-        fork_s->fork_parent_id = parent->id;
-        sidebar_add_session((GtkWidget *)data, fork_s);
-    }
+    add_session_named((GtkWidget *)data, cmd, dir, NULL, agent, session_id);
 }
 
 static void
@@ -569,7 +597,7 @@ on_new_session(GtkWidget *split, gpointer data)
 }
 
 static void
-on_resume_claude(GSimpleAction *a, GVariant *p, gpointer d)
+on_resume_session(GSimpleAction *a, GVariant *p, gpointer d)
 {
     (void)a;
     (void)p;
@@ -639,8 +667,11 @@ on_about(GSimpleAction *a, GVariant *p, gpointer d)
     AdwAboutDialog *dlg = ADW_ABOUT_DIALOG(adw_about_dialog_new());
     adw_about_dialog_set_application_name(dlg, "gattn");
     adw_about_dialog_set_application_icon(dlg, "org.mmxgn.gattn");
-    adw_about_dialog_set_version(dlg, "0.1.0");
-    adw_about_dialog_set_comments(dlg, "GNOME attention hub for Claude Code sessions");
+#ifndef GATTN_VERSION
+#define GATTN_VERSION "0.3.0-alpha.1"
+#endif
+    adw_about_dialog_set_version(dlg, GATTN_VERSION);
+    adw_about_dialog_set_comments(dlg, "GNOME attention hub for OpenCode and Pi sessions");
     adw_about_dialog_set_website(dlg, "https://github.com/mmxgn/gattn");
     adw_about_dialog_set_issue_url(dlg, "https://github.com/mmxgn/gattn/issues");
     adw_about_dialog_set_license_type(dlg, GTK_LICENSE_GPL_3_0);
@@ -783,9 +814,11 @@ on_open_folder(GSimpleAction *a, GVariant *p, gpointer d)
     if (!s)
         return;
     const char *cwd = s->cwd[0] ? s->cwd : g_get_home_dir();
-    char       *uri = g_strdup_printf("file://%s", cwd);
-    g_app_info_launch_default_for_uri(uri, NULL, NULL);
-    g_free(uri);
+    char       *uri = g_filename_to_uri(cwd, NULL, NULL);
+    if (uri) {
+        g_app_info_launch_default_for_uri(uri, NULL, NULL);
+        g_free(uri);
+    }
 }
 
 static void
@@ -863,6 +896,15 @@ on_term_paste(GSimpleAction *a, GVariant *p, gpointer d)
 
 /* -- startup -- */
 
+static gboolean
+on_window_close(GtkWindow *win, gpointer data)
+{
+    (void)win;
+    (void)data;
+    sessions_save(&sessions);
+    return FALSE;
+}
+
 static void
 register_action(GActionMap *map, const char *name, GCallback cb, gpointer data)
 {
@@ -921,7 +963,7 @@ on_activate(AdwApplication *app_obj, gpointer data)
     register_action(map, "fork-session", G_CALLBACK(on_fork_session), NULL);
     register_action(map, "open-folder", G_CALLBACK(on_open_folder), NULL);
     register_action(map, "open-shell-here", G_CALLBACK(on_open_shell_here), NULL);
-    register_action(map, "resume-claude", G_CALLBACK(on_resume_claude), NULL);
+    register_action(map, "resume-session", G_CALLBACK(on_resume_session), NULL);
     register_action(map, "focus-sidebar", G_CALLBACK(on_focus_sidebar), NULL);
     register_action(map, "focus-content", G_CALLBACK(on_focus_content), NULL);
     register_action(map, "preferences", G_CALLBACK(on_preferences), NULL);
@@ -990,39 +1032,62 @@ on_activate(AdwApplication *app_obj, gpointer data)
     adw_application_window_add_breakpoint(win, bp_collapse);
 
     gtk_window_present(GTK_WINDOW(win));
+    g_signal_connect(win, "close-request", G_CALLBACK(on_window_close), NULL);
 
     SavedSession saved[32];
     int          nsaved = sessions_load(saved, 32);
     if (nsaved > 0) {
+        restoring_sessions = TRUE;
         /* Pass 1: spawn non-fork sessions */
         for (int i = 0; i < nsaved; i++) {
-            if (!saved[i].fork_parent_dir[0])
-                add_session_named(app.split, saved[i].cmd[0] ? saved[i].cmd : NULL,
-                                  saved[i].dir[0] ? saved[i].dir : NULL,
-                                  saved[i].name[0] ? saved[i].name : NULL);
+            if (saved[i].is_fork)
+                continue;
+            AgentKind agent = agent_from_id(saved[i].agent);
+            if (agent == AGENT_NONE)
+                agent = agent_from_cmd(saved[i].cmd);
+            add_session_named(app.split, saved[i].cmd[0] ? saved[i].cmd : NULL,
+                              saved[i].dir[0] ? saved[i].dir : NULL,
+                              saved[i].name[0] ? saved[i].name : NULL, agent,
+                              saved[i].session_id[0] ? saved[i].session_id : NULL);
         }
-        /* Pass 2: spawn fork sessions, linking each to its parent by cwd */
+        /* Pass 2: spawn fork sessions, linking each to its parent by provider
+           session id first, then by directory. */
         for (int i = 0; i < nsaved; i++) {
-            if (!saved[i].fork_parent_dir[0])
+            if (!saved[i].is_fork)
                 continue;
             Session *parent = NULL;
             for (int j = 0; j < sessions.count; j++) {
                 Session *s = sessions.items[j];
-                if (s && !s->is_fork && !s->is_robot
-                    && strcmp(s->cwd, saved[i].fork_parent_dir) == 0) {
+                if (!s || s->is_fork || s->is_robot)
+                    continue;
+                if (saved[i].fork_parent_session_id[0]
+                    && strcmp(s->session_id, saved[i].fork_parent_session_id) == 0) {
                     parent = s;
                     break;
                 }
+                if (!parent && saved[i].fork_parent_dir[0]
+                    && strcmp(s->cwd, saved[i].fork_parent_dir) == 0)
+                    parent = s;
             }
+            AgentKind agent = agent_from_id(saved[i].agent);
+            if (agent == AGENT_NONE)
+                agent = agent_from_cmd(saved[i].cmd);
             Session *fork_s = spawn_session(saved[i].cmd[0] ? saved[i].cmd : NULL,
                                             saved[i].dir[0] ? saved[i].dir : NULL,
-                                            saved[i].name[0] ? saved[i].name : NULL);
+                                            saved[i].name[0] ? saved[i].name : NULL, agent,
+                                            saved[i].session_id[0] ? saved[i].session_id : NULL);
             if (!fork_s)
                 continue;
             fork_s->is_fork        = TRUE;
             fork_s->fork_parent_id = parent ? parent->id : 0;
+            g_strlcpy(fork_s->fork_parent_session_id, saved[i].fork_parent_session_id,
+                      sizeof(fork_s->fork_parent_session_id));
+            g_strlcpy(fork_s->fork_parent_dir, saved[i].fork_parent_dir,
+                      sizeof(fork_s->fork_parent_dir));
             sidebar_add_session(app.split, fork_s);
         }
+        restoring_sessions = FALSE;
+        sessions_save(&sessions);
     } else {
         session_picker_show(GTK_WIDGET(win), on_session_picked, app.split, NULL);
     }
@@ -1055,7 +1120,7 @@ main(int argc, char *argv[])
         { "app.fork-session", "<Control><Shift>k" },
         { "app.open-folder", "<Control><Shift>o" },
         { "app.open-shell-here", "<Control><Shift>t" },
-        { "app.resume-claude", "<Control><Shift>r" },
+        { "app.resume-session", "<Control><Shift>r" },
         { "app.focus-sidebar", "<Alt>Left" },
         { "app.focus-content", "<Alt>Right" },
         { "app.rename-session", "F2" },

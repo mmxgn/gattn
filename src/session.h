@@ -9,18 +9,30 @@ typedef enum {
     SESSION_DONE,
 } SessionState;
 
+typedef enum {
+    AGENT_NONE = 0, /* plain shell / subprocess */
+    AGENT_OPENCODE,
+    AGENT_PI,
+    AGENT_CUSTOM,
+} AgentKind;
+
 typedef struct Session Session;
 typedef void (*SessionStateChangedFn)(Session *s, gpointer data);
 typedef void (*SessionChildSpawnedFn)(int child_pid, int parent_id, gpointer data);
+typedef void (*SessionMetaChangedFn)(Session *s, gpointer data);
 
 struct Session {
     int          id;
     int          parent_id; /* 0 = top-level */
     gboolean     is_robot;  /* child of an agent session */
-    char         name[64];
-    char         cmd[128];
-    char         cwd[256];
-    char         branch[64]; /* current git branch of cwd; empty if not in a repo */
+    AgentKind    agent;
+    char         session_id[160]; /* provider session id (OpenCode/Pi) */
+    char         state_path[512]; /* per-session hook state file */
+    char         name[128];
+    char         cmd[256];
+    char         cwd[512];
+    char         launch_dir[512]; /* directory the provider session was created in */
+    char         branch[64];      /* current git branch of cwd; empty if not in a repo */
     SessionState state;
     GtkWidget   *terminal;     /* VteTerminal */
     GtkWidget   *dot;          /* sidebar state dot */
@@ -31,13 +43,19 @@ struct Session {
     GtkWidget   *branch_sep;   /* the middle-dot separator; hidden when branch is empty */
     int          pid;
     guint        poll_id;
+    guint        agent_poll_id;
     guint        idle_timer_id;
     guint        cwd_timer_id;
     guint        child_poll_id;
-    gint64       last_user_input_us; /* suppress contents-changed while user types */
-    gboolean     user_renamed;       /* TRUE once user explicitly renames; disables auto-rename */
-    gboolean     is_fork;            /* TRUE for sessions created via the Fork button */
-    int          fork_parent_id;     /* id of the session this was forked from; 0 if not a fork */
+    gint64       last_user_input_us;          /* suppress contents-changed while user types */
+    gint64       last_authoritative_state_us; /* hook/provider update timestamp */
+    gint64       spawned_at_ms;               /* wall-clock spawn time (OpenCode discovery) */
+    gboolean     user_renamed;                /* TRUE once user explicitly renames */
+    gboolean     hook_state_active;           /* a hook state file has provided state */
+    gboolean     is_fork;                     /* TRUE for sessions created via the Fork button */
+    int          fork_parent_id; /* id of the session this was forked from; 0 if not a fork */
+    char         fork_parent_session_id[160]; /* provider session id of fork parent */
+    char         fork_parent_dir[512];        /* parent's cwd when forked */
     int          seen_child_pids[32];
     int          seen_child_count;
     SessionStateChangedFn on_state_changed;
@@ -46,6 +64,8 @@ struct Session {
     gpointer              on_child_spawned_data;
     SessionChildSpawnedFn on_child_exited;
     gpointer              on_child_exited_data;
+    SessionMetaChangedFn  on_meta_changed;
+    gpointer              on_meta_changed_data;
 };
 
 /* ponytail: heap-allocated slots with stable pointers.
