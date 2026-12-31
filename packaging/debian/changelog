@@ -1,3 +1,12 @@
+gattn (0.3.0-alpha.1-1) unstable; urgency=medium
+
+  * Port to OpenCode and Pi sessions, with configurable default agent and
+    custom agent command; provider session discovery, resume/fork support,
+    state detection, notifications and persistence fixes; grid back-button
+    terminal restore fix.
+
+ -- mmxgn <etchourdakis@gmail.com>  Thu, 31 Dec 2026 00:00:00 +0000
+
 gattn (0.2.0-1) unstable; urgency=medium
 
   * Fork session: Fork button spawns a child Claude session inheriting the

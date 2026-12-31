@@ -8,6 +8,6 @@ Build-Depends: debhelper-compat (= 13), meson, ninja-build, gcc,
 Package: gattn
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
-Description: Attention hub for GNOME
- Aggregates multiple terminal sessions with color-coded state indicators
- and a grid view. Inspired by attn.
+Description: Attention hub for OpenCode and Pi sessions
+ Aggregates multiple terminal agent sessions with color-coded state
+ indicators and a grid view. Inspired by attn.

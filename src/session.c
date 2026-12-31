@@ -1,9 +1,11 @@
 #define _GNU_SOURCE 1
 #include "session.h"
+#include "agents.h"
 #include <gio/gio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <vte/vte.h>
 
 /* PCRE2 compile flags (stable ABI values) — avoids pulling in <pcre2.h>. */
@@ -23,12 +25,6 @@ session_list_init(SessionList *list)
     memset(list, 0, sizeof(*list));
 }
 
-/* Anything the auto-namer treats as "no real name given". Sub-agent /proc/comm
-   names for common interpreters land here too. */
-static const char *const GENERIC_NAMES[]
-    = { "",     "shell", "claude", "agent",  "bash",   "sh",      "zsh", "fish",
-        "dash", "ksh",   "node",   "nodejs", "python", "python3", NULL };
-
 static const char *const ADJECTIVES[]
     = { "atomic", "brave",  "calm",   "clever",  "cosmic", "curious", "daring",  "eager",
         "fuzzy",  "gentle", "giddy",  "glowing", "happy",  "jolly",   "jumpy",   "keen",
@@ -44,12 +40,7 @@ static const char *const ANIMALS[]
 static gboolean
 is_generic_name(const char *name)
 {
-    if (!name)
-        return TRUE;
-    for (int i = 0; GENERIC_NAMES[i]; i++)
-        if (g_ascii_strcasecmp(name, GENERIC_NAMES[i]) == 0)
-            return TRUE;
-    return FALSE;
+    return agent_is_generic_name(name);
 }
 
 /* Whimsical name based on the session's spawn order, e.g. atomic-hedgehog-3.
@@ -236,7 +227,10 @@ is_safe_target(const char *path)
         return FALSE;
     if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
         return FALSE;
-    if (g_str_has_suffix(path, ".desktop"))
+    char *lower = g_ascii_strdown(path, -1);
+    gboolean desktop = g_str_has_suffix(lower, ".desktop");
+    g_free(lower);
+    if (desktop)
         return FALSE;
     return TRUE;
 }
@@ -292,19 +286,19 @@ open_match(const char *match, const char *base_dir)
     if (g_str_has_prefix(m, "http://") || g_str_has_prefix(m, "https://")
         || g_str_has_prefix(m, "ftp://")) {
         uri = g_strdup(m);
-    } else if (g_str_has_prefix(m, "www.")) {
+    } else if (g_ascii_strncasecmp(m, "www.", 4) == 0) {
         uri = g_strdup_printf("https://%s", m);
     } else if (g_str_has_prefix(m, "file://")) {
         char *path = g_uri_unescape_string(m + 7, NULL);
         if (path && is_safe_target(path))
-            uri = g_strdup_printf("file://%s", path);
+            uri = g_filename_to_uri(path, NULL, NULL);
         g_free(path);
     } else if (strstr(m, "://")) {
         /* Unknown scheme — refuse. Prevents `steam://…`, `custom://…`, etc. */
     } else {
         char *real = resolve_local_path(m, base_dir);
         if (real && is_safe_target(real))
-            uri = g_strdup_printf("file://%s", real);
+            uri = g_filename_to_uri(real, NULL, NULL);
         free(real);
     }
     g_free(m);
@@ -491,9 +485,22 @@ session_spawn(Session *s, const char *cmd, const char *working_dir)
         argv[1] = NULL;
     }
 
+    /* Every session gets a stable hook state file path, exposed to the child. */
+    char *runtime = g_build_filename(g_get_user_runtime_dir(), "gattn", NULL);
+    g_mkdir_with_parents(runtime, 0700);
+    g_snprintf(s->state_path, sizeof(s->state_path), "%s/session-%d.state", runtime, s->id);
+    g_free(runtime);
+    unlink(s->state_path);
+
+    char **envp = g_get_environ();
+    envp        = g_environ_setenv(envp, "GATTN_STATE_FILE", s->state_path, TRUE);
+    if (s->session_id[0])
+        envp = g_environ_setenv(envp, "GATTN_SESSION_ID", s->session_id, TRUE);
+
     g_signal_connect(term, "child-exited", G_CALLBACK(on_child_exited), s);
-    vte_terminal_spawn_async(VTE_TERMINAL(term), VTE_PTY_DEFAULT, working_dir, argv, NULL,
+    vte_terminal_spawn_async(VTE_TERMINAL(term), VTE_PTY_DEFAULT, working_dir, argv, envp,
                              G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, -1, NULL, on_spawn_done, s);
+    g_strfreev(envp);
     g_strfreev(argv);
 }
 
@@ -507,7 +514,7 @@ main(void)
     session_list_init(&list);
     assert(list.count == 0);
 
-    Session *s = session_create(&list, "claude");
+    Session *s = session_create(&list, "pi");
     assert(s && list.count == 1 && s->state == SESSION_IDLE);
 
     session_set_state(s, SESSION_WORKING);

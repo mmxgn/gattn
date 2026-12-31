@@ -1,7 +1,7 @@
 Name:           gattn
-Version:        0.2.0
+Version:        0.3.0~alpha.1
 Release:        1%{?dist}
-Summary:        Attention hub for GNOME
+Summary:        Attention hub for OpenCode and Pi sessions
 
 License:        GPL-3.0-or-later
 URL:            https://github.com/mmxgn/gattn
@@ -19,8 +19,9 @@ Requires:       gtk4
 Requires:       libadwaita
 
 %description
-An attention hub for GNOME inspired by attn. Aggregates multiple
-terminal sessions with color-coded state indicators and a grid view.
+An attention hub for OpenCode and Pi sessions inspired by attn. Aggregates
+multiple terminal agent sessions with color-coded state indicators and a
+grid view.
 
 %prep
 %autosetup

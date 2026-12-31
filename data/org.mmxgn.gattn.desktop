@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=gattn
-Comment=Attention hub for GNOME
+Comment=Attention hub for OpenCode and Pi sessions
 Exec=gattn
 Icon=org.mmxgn.gattn
 Type=Application

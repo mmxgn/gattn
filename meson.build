@@ -1,6 +1,7 @@
-project('gattn', 'c', version: '0.2.0', default_options: ['c_std=c11'])
+project('gattn', 'c', version: '0.3.0-alpha.1', default_options: ['c_std=c11'])
 
 gnome = import('gnome')
+add_project_arguments('-DGATTN_VERSION="' + meson.project_version() + '"', language: 'c')
 
 deps = [
   dependency('gtk4'),
@@ -21,6 +22,8 @@ resources = gnome.compile_resources('gattn-resources',
 executable('gattn', [
   resources,
   'src/main.c',
+  'src/agents.c',
+  'src/jsonlite.c',
   'src/session.c',
   'src/state_detector.c',
   'src/notify.c',

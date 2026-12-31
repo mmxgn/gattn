@@ -26,6 +26,9 @@ typedef struct {
     GtkColorButton *fg_btn;
     GtkColorButton *bg_btn;
     AdwComboRow    *theme_row;
+    AdwComboRow    *default_agent_row;
+    GtkEditable    *custom_cmd_entry;
+    GtkWidget      *custom_cmd_row;
     gboolean        syncing; /* guard against combo→colors→combo feedback */
 } PrefsCtx;
 
@@ -40,7 +43,7 @@ apply_hex(GtkColorButton *btn, const char *hex)
 static void
 save_and_notify(PrefsCtx *ctx)
 {
-    GattnPrefs p;
+    GattnPrefs p = prefs_load();
 
     char *font = gtk_font_chooser_get_font(GTK_FONT_CHOOSER(ctx->font_btn));
     g_strlcpy(p.font, (font && *font) ? font : "Monospace 12", sizeof(p.font));
@@ -57,9 +60,49 @@ save_and_notify(PrefsCtx *ctx)
     guint sel = adw_combo_row_get_selected(ctx->theme_row);
     g_strlcpy(p.theme, sel < N_THEMES ? THEMES[sel].name : "Custom", sizeof(p.theme));
 
+    guint agent_sel = adw_combo_row_get_selected(ctx->default_agent_row);
+    g_strlcpy(p.default_agent,
+              agent_sel == 1 ? "pi" : agent_sel == 2 ? "custom" : "opencode",
+              sizeof(p.default_agent));
+    const char *custom_cmd = ctx->custom_cmd_entry
+                                 ? gtk_editable_get_text(ctx->custom_cmd_entry)
+                                 : "";
+    g_strlcpy(p.custom_agent_cmd, custom_cmd ? custom_cmd : "", sizeof(p.custom_agent_cmd));
+
     prefs_save(&p);
     if (ctx->on_changed)
         ctx->on_changed(ctx->data);
+}
+
+static void
+sync_custom_cmd_visibility(PrefsCtx *ctx)
+{
+    if (!ctx->custom_cmd_row || !ctx->default_agent_row)
+        return;
+    gtk_widget_set_visible(ctx->custom_cmd_row,
+                           adw_combo_row_get_selected(ctx->default_agent_row) == 2);
+}
+
+static void
+on_default_agent_selected(AdwComboRow *row, GParamSpec *pspec, gpointer data)
+{
+    (void)row;
+    (void)pspec;
+    PrefsCtx *ctx = data;
+    if (ctx->syncing)
+        return;
+    sync_custom_cmd_visibility(ctx);
+    save_and_notify(ctx);
+}
+
+static void
+on_custom_cmd_changed(GtkEditable *editable, gpointer data)
+{
+    (void)editable;
+    PrefsCtx *ctx = data;
+    if (ctx->syncing)
+        return;
+    save_and_notify(ctx);
 }
 
 static void
@@ -172,13 +215,45 @@ prefs_dialog_show(GtkWidget *parent, PrefsChangedFn on_changed, gpointer data)
     adw_preferences_group_add(grp, GTK_WIDGET(fg_row));
     adw_preferences_group_add(grp, GTK_WIDGET(bg_row));
 
+    /* Default agent for new sessions. */
+    const char *agent_names[] = { "OpenCode", "Pi", "Custom…", NULL };
+    GtkStringList *agent_model = gtk_string_list_new(agent_names);
+    AdwComboRow *agent_row     = ADW_COMBO_ROW(adw_combo_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(agent_row), "Default agent");
+    adw_combo_row_set_model(agent_row, G_LIST_MODEL(agent_model));
+    g_object_unref(agent_model);
+    guint agent_sel = 0;
+    if (strcmp(p.default_agent, "pi") == 0)
+        agent_sel = 1;
+    else if (strcmp(p.default_agent, "custom") == 0)
+        agent_sel = 2;
+    adw_combo_row_set_selected(agent_row, agent_sel);
+    ctx->default_agent_row = agent_row;
+
+    AdwEntryRow *custom_row = ADW_ENTRY_ROW(adw_entry_row_new());
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(custom_row), "Custom command");
+    adw_entry_row_set_show_apply_button(custom_row, FALSE);
+    gtk_editable_set_text(GTK_EDITABLE(custom_row), p.custom_agent_cmd);
+    gtk_widget_set_visible(GTK_WIDGET(custom_row), agent_sel == 2);
+    ctx->custom_cmd_row   = GTK_WIDGET(custom_row);
+    ctx->custom_cmd_entry = GTK_EDITABLE(custom_row);
+
+    g_signal_connect(agent_row, "notify::selected", G_CALLBACK(on_default_agent_selected), ctx);
+    g_signal_connect(custom_row, "changed", G_CALLBACK(on_custom_cmd_changed), ctx);
+
+    AdwPreferencesGroup *agent_grp = ADW_PREFERENCES_GROUP(adw_preferences_group_new());
+    adw_preferences_group_set_title(agent_grp, "Agent");
+    adw_preferences_group_add(agent_grp, GTK_WIDGET(agent_row));
+    adw_preferences_group_add(agent_grp, GTK_WIDGET(custom_row));
+
     AdwPreferencesPage *page = ADW_PREFERENCES_PAGE(adw_preferences_page_new());
     adw_preferences_page_set_title(page, "Appearance");
     adw_preferences_page_add(page, grp);
+    adw_preferences_page_add(page, agent_grp);
 
     AdwPreferencesWindow *win = ADW_PREFERENCES_WINDOW(adw_preferences_window_new());
     adw_preferences_window_add(win, page);
-    gtk_window_set_default_size(GTK_WINDOW(win), 480, 360);
+    gtk_window_set_default_size(GTK_WINDOW(win), 480, 420);
 
     GtkRoot *root = gtk_widget_get_root(parent);
     if (root)
