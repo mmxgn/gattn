@@ -50,7 +50,7 @@ launch_with_dir(ActionData *ad, const char *dir, gboolean close_dialog)
     char *cmd     = NULL;
     char *new_sid = NULL;
     if (kind == PICK_NEW_DEFAULT) {
-        cmd   = agent_default_new_cmd(ad->default_agent, ad->custom_cmd, &agent, &new_sid);
+        cmd = agent_default_new_cmd(ad->default_agent, ad->custom_cmd, &agent, &new_sid);
     } else if (kind == PICK_NEW_AGENT) {
         cmd = agent_new_cmd(agent, &new_sid);
     } else if (kind == PICK_RESUME_SESSION) {
@@ -91,7 +91,8 @@ show_session_list(const char *dir, AgentKind filter, SessionPickedFn picked, gpo
     if (filter == AGENT_NONE)
         g_snprintf(title, sizeof(title), "Resume session in %s", name);
     else
-        g_snprintf(title, sizeof(title), "Resume %s session in %s", agent_display_name(filter), name);
+        g_snprintf(title, sizeof(title), "Resume %s session in %s", agent_display_name(filter),
+                   name);
 
     AdwDialog *dialog = ADW_DIALOG(adw_dialog_new());
     adw_dialog_set_title(dialog, title);
@@ -120,7 +121,7 @@ show_session_list(const char *dir, AgentKind filter, SessionPickedFn picked, gpo
     } else {
         GtkWidget *lb = make_listbox();
         for (guint i = 0; i < n; i++) {
-            AgentSession *se     = g_ptr_array_index(sessions, i);
+            AgentSession *se = g_ptr_array_index(sessions, i);
             char          short_id[24];
             g_strlcpy(short_id, se->id, sizeof(short_id));
             if (strlen(short_id) > 12)
@@ -130,13 +131,13 @@ show_session_list(const char *dir, AgentKind filter, SessionPickedFn picked, gpo
             g_snprintf(sub, sizeof(sub), "%s · %s · %s", agent_display_name(se->kind), short_id,
                        se->mtime_str);
 
-            ActionData *ad = g_new0(ActionData, 1);
-            ad->dialog     = dialog;
-            ad->parent_win = parent_win;
-            ad->picked     = picked;
+            ActionData *ad  = g_new0(ActionData, 1);
+            ad->dialog      = dialog;
+            ad->parent_win  = parent_win;
+            ad->picked      = picked;
             ad->picked_data = picked_data;
-            ad->kind       = PICK_RESUME_SESSION;
-            ad->agent      = se->kind;
+            ad->kind        = PICK_RESUME_SESSION;
+            ad->agent       = se->kind;
             g_strlcpy(ad->dir, se->dir[0] ? se->dir : dir, sizeof(ad->dir));
             g_strlcpy(ad->session_id, se->id, sizeof(ad->session_id));
 
@@ -159,7 +160,7 @@ show_session_list(const char *dir, AgentKind filter, SessionPickedFn picked, gpo
 static void
 on_folder_chosen(GObject *src, GAsyncResult *res, gpointer data)
 {
-    ActionData *ad = data;
+    ActionData *ad   = data;
     GFile      *file = gtk_file_dialog_select_folder_finish(GTK_FILE_DIALOG(src), res, NULL);
     if (file) {
         char *path = g_file_get_path(file);
@@ -211,7 +212,7 @@ on_action_clicked(GtkButton *btn, gpointer data)
         if (ad->dir[0]) {
             /* Copy everything before closing the picker: closing may destroy
                this row/button and free `ad`. */
-            char            dir[sizeof(ad->dir)];
+            char dir[sizeof(ad->dir)];
             g_strlcpy(dir, ad->dir, sizeof(dir));
             AgentKind       agent       = ad->agent;
             SessionPickedFn picked      = ad->picked;
@@ -381,7 +382,7 @@ make_recent_row(const char *path, const ActionData *tmpl)
     const char *base = strrchr(path, '/');
     const char *name = (base && base[1]) ? base + 1 : path;
 
-    GtkWidget *row   = gtk_list_box_row_new();
+    GtkWidget *row = gtk_list_box_row_new();
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
     GtkWidget *outer = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 
@@ -397,7 +398,7 @@ make_recent_row(const char *path, const ActionData *tmpl)
         ad_main->agent   = se->kind;
         g_strlcpy(ad_main->session_id, se->id, sizeof(ad_main->session_id));
     } else {
-        ad_main->kind = PICK_NEW_DEFAULT;
+        ad_main->kind  = PICK_NEW_DEFAULT;
         ad_main->agent = AGENT_NONE;
     }
     agent_sessions_free(existing);
@@ -448,11 +449,11 @@ static void
 append_picker_row(GtkWidget *lb, const ActionData *tmpl, const char *icon, const char *title,
                   const char *subtitle, PickKind kind, AgentKind agent, const char *inherit_dir)
 {
-    ActionData *ad = g_new(ActionData, 1);
-    *ad            = *tmpl;
-    ad->kind       = kind;
-    ad->agent      = agent;
-    ad->dir[0]     = '\0';
+    ActionData *ad    = g_new(ActionData, 1);
+    *ad               = *tmpl;
+    ad->kind          = kind;
+    ad->agent         = agent;
+    ad->dir[0]        = '\0';
     ad->session_id[0] = '\0';
     if (inherit_dir && *inherit_dir)
         g_strlcpy(ad->dir, inherit_dir, sizeof(ad->dir));
@@ -469,24 +470,23 @@ session_picker_show(GtkWidget *parent_win, SessionPickedFn picked, gpointer data
     adw_dialog_set_content_height(dialog, 520);
 
     GattnPrefs prefs = prefs_load();
-    ActionData tmpl = {
-        .dialog      = dialog,
-        .parent_win  = GTK_WINDOW(parent_win),
-        .picked      = picked,
-        .picked_data = data,
+    ActionData tmpl  = {
+         .dialog      = dialog,
+         .parent_win  = GTK_WINDOW(parent_win),
+         .picked      = picked,
+         .picked_data = data,
     };
-    tmpl.dir[0]            = '\0';
-    tmpl.session_id[0]     = '\0';
+    tmpl.dir[0]        = '\0';
+    tmpl.session_id[0] = '\0';
     g_strlcpy(tmpl.default_agent,
-              (strcmp(prefs.default_agent, "pi") == 0
-               || strcmp(prefs.default_agent, "custom") == 0)
+              (strcmp(prefs.default_agent, "pi") == 0 || strcmp(prefs.default_agent, "custom") == 0)
                   ? prefs.default_agent
                   : "opencode",
               sizeof(tmpl.default_agent));
     g_strlcpy(tmpl.custom_cmd, prefs.custom_agent_cmd, sizeof(tmpl.custom_cmd));
-    const char *effective_default =
-        (strcmp(tmpl.default_agent, "custom") == 0 && !tmpl.custom_cmd[0]) ? "opencode"
-                                                                           : tmpl.default_agent;
+    const char *effective_default
+        = (strcmp(tmpl.default_agent, "custom") == 0 && !tmpl.custom_cmd[0]) ? "opencode"
+                                                                             : tmpl.default_agent;
 
     GtkWidget *toolbar = adw_toolbar_view_new();
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), adw_header_bar_new());
@@ -539,9 +539,9 @@ session_picker_show(GtkWidget *parent_win, SessionPickedFn picked, gpointer data
         append_picker_row(action_lb, &tmpl, "system-run-symbolic", "New Pi session",
                           "Start a fresh Pi session", PICK_NEW_AGENT, AGENT_PI, initial_dir);
 
-    append_picker_row(action_lb, &tmpl, "document-open-recent-symbolic",
-                      "Resume OpenCode session", "Continue a saved OpenCode conversation",
-                      PICK_RESUME_LIST, AGENT_OPENCODE, NULL);
+    append_picker_row(action_lb, &tmpl, "document-open-recent-symbolic", "Resume OpenCode session",
+                      "Continue a saved OpenCode conversation", PICK_RESUME_LIST, AGENT_OPENCODE,
+                      NULL);
     append_picker_row(action_lb, &tmpl, "folder-download-symbolic", "Resume Pi session",
                       "Continue a saved Pi conversation", PICK_RESUME_LIST, AGENT_PI, NULL);
     append_picker_row(action_lb, &tmpl, "utilities-terminal-symbolic", "Open Shell",

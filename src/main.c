@@ -79,14 +79,8 @@ on_grid_back(GtkButton *btn, gpointer d)
 
 /* Actions whose Alt+arrow accels clash with grid tile navigation */
 static const char *const grid_blocked_actions[] = {
-    "focus-sidebar",
-    "focus-content",
-    "next-session",
-    "prev-session",
-    "new-session",
-    "close-session",
-    "fork-session",
-    "open-shell-here",
+    "focus-sidebar", "focus-content", "next-session", "prev-session",
+    "new-session",   "close-session", "fork-session", "open-shell-here",
 };
 
 static void
@@ -264,8 +258,8 @@ on_next_unattended(GSimpleAction *a, GVariant *p, gpointer d)
     (void)a;
     (void)p;
     (void)d;
-    GtkListBox    *lb = get_lb();
-    int            total_rows = 0;
+    GtkListBox *lb         = get_lb();
+    int         total_rows = 0;
     for (int i = 0;; i++) {
         if (!gtk_list_box_get_row_at_index(lb, i))
             break;
@@ -273,8 +267,8 @@ on_next_unattended(GSimpleAction *a, GVariant *p, gpointer d)
     }
     if (total_rows == 0)
         return;
-    GtkListBoxRow *cur   = gtk_list_box_get_selected_row(lb);
-    int            start = cur ? gtk_list_box_row_get_index(cur) + 1 : 0;
+    GtkListBoxRow *cur      = gtk_list_box_get_selected_row(lb);
+    int            start    = cur ? gtk_list_box_row_get_index(cur) + 1 : 0;
     GtkListBoxRow *fallback = NULL;
     for (int i = 0; i < total_rows; i++) {
         GtkListBoxRow *row = gtk_list_box_get_row_at_index(lb, (start + i) % total_rows);
@@ -443,14 +437,14 @@ on_session_meta_changed(Session *s, gpointer data)
 
 /* Create, spawn, and wire up a session without adding it to the sidebar. */
 static Session *
-spawn_session(const char *cmd, const char *working_dir, const char *preserved_name,
-              AgentKind agent, const char *session_id)
+spawn_session(const char *cmd, const char *working_dir, const char *preserved_name, AgentKind agent,
+              const char *session_id)
 {
     char name[128] = "shell";
     if (preserved_name && *preserved_name) {
         g_strlcpy(name, preserved_name, sizeof(name));
     } else if (cmd && *cmd) {
-        char  tmp[256];
+        char tmp[256];
         g_strlcpy(tmp, cmd, sizeof(tmp));
         char *space = strchr(tmp, ' ');
         if (space)
@@ -511,17 +505,15 @@ add_fork_session(GtkWidget *split, Session *parent)
         agent_discover_session(parent);
     if (!parent || !agent_supports_fork(parent->agent) || !parent->session_id[0]) {
         if (app.overlay)
-            adw_toast_overlay_add_toast(app.overlay,
-                                        adw_toast_new("Cannot fork this session"));
+            adw_toast_overlay_add_toast(app.overlay, adw_toast_new("Cannot fork this session"));
         return;
     }
     char *new_sid = NULL;
-    char *cmd = agent_fork_cmd(parent->agent, parent->session_id, parent->cwd, &new_sid);
+    char *cmd     = agent_fork_cmd(parent->agent, parent->session_id, parent->cwd, &new_sid);
     if (!cmd) {
         g_free(new_sid);
         if (app.overlay)
-            adw_toast_overlay_add_toast(app.overlay,
-                                        adw_toast_new("Could not fork this session"));
+            adw_toast_overlay_add_toast(app.overlay, adw_toast_new("Could not fork this session"));
         return;
     }
     Session *s = spawn_session(cmd, parent->cwd, NULL, parent->agent, new_sid);
@@ -538,8 +530,8 @@ add_fork_session(GtkWidget *split, Session *parent)
         }
     }
     g_free(new_sid);
-    s->is_fork                = TRUE;
-    s->fork_parent_id         = parent->id;
+    s->is_fork        = TRUE;
+    s->fork_parent_id = parent->id;
     g_strlcpy(s->fork_parent_session_id, parent->session_id, sizeof(s->fork_parent_session_id));
     g_strlcpy(s->fork_parent_dir, parent->cwd, sizeof(s->fork_parent_dir));
     sidebar_add_session(split, s);

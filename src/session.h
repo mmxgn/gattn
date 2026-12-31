@@ -32,7 +32,7 @@ struct Session {
     char         cmd[256];
     char         cwd[512];
     char         launch_dir[512]; /* directory the provider session was created in */
-    char         branch[64]; /* current git branch of cwd; empty if not in a repo */
+    char         branch[64];      /* current git branch of cwd; empty if not in a repo */
     SessionState state;
     GtkWidget   *terminal;     /* VteTerminal */
     GtkWidget   *dot;          /* sidebar state dot */
@@ -47,13 +47,13 @@ struct Session {
     guint        idle_timer_id;
     guint        cwd_timer_id;
     guint        child_poll_id;
-    gint64       last_user_input_us; /* suppress contents-changed while user types */
+    gint64       last_user_input_us;          /* suppress contents-changed while user types */
     gint64       last_authoritative_state_us; /* hook/provider update timestamp */
-    gint64       spawned_at_ms; /* wall-clock spawn time (OpenCode discovery) */
-    gboolean     user_renamed;       /* TRUE once user explicitly renames */
-    gboolean     hook_state_active;  /* a hook state file has provided state */
-    gboolean     is_fork;            /* TRUE for sessions created via the Fork button */
-    int          fork_parent_id;     /* id of the session this was forked from; 0 if not a fork */
+    gint64       spawned_at_ms;               /* wall-clock spawn time (OpenCode discovery) */
+    gboolean     user_renamed;                /* TRUE once user explicitly renames */
+    gboolean     hook_state_active;           /* a hook state file has provided state */
+    gboolean     is_fork;                     /* TRUE for sessions created via the Fork button */
+    int          fork_parent_id; /* id of the session this was forked from; 0 if not a fork */
     char         fork_parent_session_id[160]; /* provider session id of fork parent */
     char         fork_parent_dir[512];        /* parent's cwd when forked */
     int          seen_child_pids[32];

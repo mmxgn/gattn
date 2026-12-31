@@ -17,11 +17,21 @@ append_json_string(GString *buf, const char *s)
     if (s) {
         for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
             switch (*p) {
-            case '"':  g_string_append(buf, "\\\""); break;
-            case '\\': g_string_append(buf, "\\\\"); break;
-            case '\n': g_string_append(buf, "\\n");  break;
-            case '\r': g_string_append(buf, "\\r");  break;
-            case '\t': g_string_append(buf, "\\t");  break;
+            case '"':
+                g_string_append(buf, "\\\"");
+                break;
+            case '\\':
+                g_string_append(buf, "\\\\");
+                break;
+            case '\n':
+                g_string_append(buf, "\\n");
+                break;
+            case '\r':
+                g_string_append(buf, "\\r");
+                break;
+            case '\t':
+                g_string_append(buf, "\\t");
+                break;
             default:
                 if (*p < 0x20)
                     g_string_append_printf(buf, "\\u%04x", *p);
@@ -93,7 +103,7 @@ sessions_load(SavedSession *out, int max)
             if ((v = json_string(json_object_get(root, "session_id"))))
                 g_strlcpy(s->session_id, v, sizeof(s->session_id));
             JsonValue *fork = json_object_get(root, "is_fork");
-            s->is_fork = json_bool(fork);
+            s->is_fork      = json_bool(fork);
             if ((v = json_string(json_object_get(root, "fork_parent_session_id"))))
                 g_strlcpy(s->fork_parent_session_id, v, sizeof(s->fork_parent_session_id));
             if ((v = json_string(json_object_get(root, "fork_parent_dir"))))
@@ -140,8 +150,8 @@ sessions_save(SessionList *list)
         append_json_string(buf, s->session_id);
         g_string_append_printf(buf, ",\"is_fork\":%s", s->is_fork ? "true" : "false");
         g_string_append(buf, ",\"fork_parent_session_id\":");
-        char parent_sid[sizeof(s->fork_parent_session_id)] = "";
-        const char *parent_dir = s->fork_parent_dir;
+        char        parent_sid[sizeof(s->fork_parent_session_id)] = "";
+        const char *parent_dir                                    = s->fork_parent_dir;
         if (s->is_fork) {
             if (s->fork_parent_session_id[0]) {
                 g_strlcpy(parent_sid, s->fork_parent_session_id, sizeof(parent_sid));

@@ -130,8 +130,8 @@ populate_files_lb(DiffCtx *ctx)
                 g_strfreev(parts);
                 continue;
             }
-            char        status = parts[0][0];
-            const char *file   = parts[1];
+            char        status  = parts[0][0];
+            const char *file    = parts[1];
             char       *display = g_strdup(file);
             if ((status == 'R' || status == 'C') && parts[2] && parts[2][0]) {
                 char *renamed = g_strdup_printf("%s -> %s", parts[1], parts[2]);
@@ -400,13 +400,13 @@ on_diff_external(GtkButton *btn, gpointer data)
         char *argv[] = { "git", "difftool", "-y", "HEAD", "--", (char *)file, NULL };
         g_spawn_async(ctx->cwd, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
     } else {
-        const char *sha    = ctx->log_shas[ctx->log_idx - 1];
-        char       *parent = g_strdup_printf("%s^", sha);
+        const char *sha          = ctx->log_shas[ctx->log_idx - 1];
+        char       *parent       = g_strdup_printf("%s^", sha);
         const char *check_argv[] = { "git", "rev-parse", "--verify", parent, NULL };
-        char       *exists = git_capture(ctx->cwd, check_argv);
+        char       *exists       = git_capture(ctx->cwd, check_argv);
         if (exists && *exists) {
-            char *argv[] = { "git", "difftool", "-y", parent, (char *)sha, "--", (char *)file,
-                             NULL };
+            char *argv[]
+                = { "git", "difftool", "-y", parent, (char *)sha, "--", (char *)file, NULL };
             g_spawn_async(ctx->cwd, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
         } else {
             char *argv[] = { "git", "difftool", "-y", (char *)sha, "--", (char *)file, NULL };
@@ -970,9 +970,9 @@ make_row(Session *s)
        widget's `color` CSS (set via the dot-* classes). */
     gboolean    is_agent = agent_is_agent(s->agent);
     const char *icon     = s->is_robot ? "gattn-robot-symbolic"
-                                       : is_agent  ? "gattn-agent-symbolic"
-                                                   : "gattn-shell-symbolic";
-    GtkWidget  *dot  = gtk_image_new_from_icon_name(icon);
+                           : is_agent  ? "gattn-agent-symbolic"
+                                       : "gattn-shell-symbolic";
+    GtkWidget  *dot      = gtk_image_new_from_icon_name(icon);
     if (s->is_robot)
         gtk_image_set_pixel_size(GTK_IMAGE(dot), 12);
     gtk_widget_add_css_class(dot, "dot-idle");

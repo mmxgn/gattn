@@ -72,7 +72,7 @@ poll_hook_file(gpointer data)
 static gboolean
 on_silence(gpointer data)
 {
-    Session   *s = data;
+    Session *s       = data;
     s->idle_timer_id = 0;
     if (g_get_monotonic_time() - s->last_authoritative_state_us < 5 * G_USEC_PER_SEC)
         return G_SOURCE_REMOVE;
@@ -140,8 +140,8 @@ git_branch_for(const char *cwd)
     char dir[512];
     g_strlcpy(dir, cwd, sizeof(dir));
     for (;;) {
-        char    *dotgit    = g_build_filename(dir, ".git", NULL);
-        char    *branch    = NULL;
+        char    *dotgit     = g_build_filename(dir, ".git", NULL);
+        char    *branch     = NULL;
         gboolean found_repo = FALSE;
         if (g_file_test(dotgit, G_FILE_TEST_IS_DIR)) {
             found_repo = TRUE;
@@ -149,7 +149,7 @@ git_branch_for(const char *cwd)
             branch     = branch_from_head_file(head);
             g_free(head);
         } else if (g_file_test(dotgit, G_FILE_TEST_IS_REGULAR)) {
-            found_repo = TRUE;
+            found_repo    = TRUE;
             char *content = NULL;
             if (g_file_get_contents(dotgit, &content, NULL, NULL)) {
                 const char *gitdir_prefix = "gitdir:";
@@ -368,7 +368,7 @@ poll_children(gpointer data)
 static gboolean
 poll_agent_state(gpointer data)
 {
-    Session   *s = data;
+    Session *s = data;
     if (!agent_is_agent(s->agent))
         return G_SOURCE_REMOVE;
     if (s->pid == 0)
@@ -391,7 +391,7 @@ state_detector_start_cwd(Session *s)
 void
 state_detector_start_child(Session *s)
 {
-    s->poll_id      = g_timeout_add_seconds(1, poll_proc_state, s);
+    s->poll_id = g_timeout_add_seconds(1, poll_proc_state, s);
     if (!s->cwd_timer_id)
         s->cwd_timer_id = g_timeout_add_seconds(3, poll_cwd, s);
 }

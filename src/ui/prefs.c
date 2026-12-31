@@ -62,11 +62,12 @@ save_and_notify(PrefsCtx *ctx)
 
     guint agent_sel = adw_combo_row_get_selected(ctx->default_agent_row);
     g_strlcpy(p.default_agent,
-              agent_sel == 1 ? "pi" : agent_sel == 2 ? "custom" : "opencode",
+              agent_sel == 1   ? "pi"
+              : agent_sel == 2 ? "custom"
+                               : "opencode",
               sizeof(p.default_agent));
-    const char *custom_cmd = ctx->custom_cmd_entry
-                                 ? gtk_editable_get_text(ctx->custom_cmd_entry)
-                                 : "";
+    const char *custom_cmd
+        = ctx->custom_cmd_entry ? gtk_editable_get_text(ctx->custom_cmd_entry) : "";
     g_strlcpy(p.custom_agent_cmd, custom_cmd ? custom_cmd : "", sizeof(p.custom_agent_cmd));
 
     prefs_save(&p);
@@ -216,9 +217,9 @@ prefs_dialog_show(GtkWidget *parent, PrefsChangedFn on_changed, gpointer data)
     adw_preferences_group_add(grp, GTK_WIDGET(bg_row));
 
     /* Default agent for new sessions. */
-    const char *agent_names[] = { "OpenCode", "Pi", "Custom…", NULL };
-    GtkStringList *agent_model = gtk_string_list_new(agent_names);
-    AdwComboRow *agent_row     = ADW_COMBO_ROW(adw_combo_row_new());
+    const char    *agent_names[] = { "OpenCode", "Pi", "Custom…", NULL };
+    GtkStringList *agent_model   = gtk_string_list_new(agent_names);
+    AdwComboRow   *agent_row     = ADW_COMBO_ROW(adw_combo_row_new());
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(agent_row), "Default agent");
     adw_combo_row_set_model(agent_row, G_LIST_MODEL(agent_model));
     g_object_unref(agent_model);

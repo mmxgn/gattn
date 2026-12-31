@@ -227,7 +227,7 @@ is_safe_target(const char *path)
         return FALSE;
     if (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))
         return FALSE;
-    char *lower = g_ascii_strdown(path, -1);
+    char    *lower   = g_ascii_strdown(path, -1);
     gboolean desktop = g_str_has_suffix(lower, ".desktop");
     g_free(lower);
     if (desktop)

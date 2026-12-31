@@ -117,22 +117,38 @@ parse_string_raw(Parser *ps)
         }
         char e = *ps->p++;
         switch (e) {
-        case '"':  g_string_append_c(s, '"');  break;
-        case '\\': g_string_append_c(s, '\\'); break;
-        case '/':  g_string_append_c(s, '/');  break;
-        case 'b':  g_string_append_c(s, '\b'); break;
-        case 'f':  g_string_append_c(s, '\f'); break;
-        case 'n':  g_string_append_c(s, '\n'); break;
-        case 'r':  g_string_append_c(s, '\r'); break;
-        case 't':  g_string_append_c(s, '\t'); break;
+        case '"':
+            g_string_append_c(s, '"');
+            break;
+        case '\\':
+            g_string_append_c(s, '\\');
+            break;
+        case '/':
+            g_string_append_c(s, '/');
+            break;
+        case 'b':
+            g_string_append_c(s, '\b');
+            break;
+        case 'f':
+            g_string_append_c(s, '\f');
+            break;
+        case 'n':
+            g_string_append_c(s, '\n');
+            break;
+        case 'r':
+            g_string_append_c(s, '\r');
+            break;
+        case 't':
+            g_string_append_c(s, '\t');
+            break;
         case 'u': {
             guint code = 0;
             if (!parse_hex4(ps, &code)) {
                 ps->err = TRUE;
                 break;
             }
-            if (code >= 0xD800 && code <= 0xDBFF && ps->end - ps->p >= 2
-                && ps->p[0] == '\\' && ps->p[1] == 'u') {
+            if (code >= 0xD800 && code <= 0xDBFF && ps->end - ps->p >= 2 && ps->p[0] == '\\'
+                && ps->p[1] == 'u') {
                 ps->p += 2;
                 guint low = 0;
                 if (!parse_hex4(ps, &low)) {
@@ -147,7 +163,7 @@ parse_string_raw(Parser *ps)
                 code = 0xFFFD;
             }
             char utf8[8] = { 0 };
-            int  n        = g_unichar_to_utf8((gunichar)code, utf8);
+            int  n       = g_unichar_to_utf8((gunichar)code, utf8);
             g_string_append_len(s, utf8, n);
             break;
         }
@@ -184,8 +200,7 @@ parse_number(Parser *ps)
     const char *start = ps->p;
     while (ps->p < ps->end) {
         char c = *ps->p;
-        if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e'
-            || c == 'E')
+        if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' || c == 'e' || c == 'E')
             ps->p++;
         else
             break;
@@ -197,9 +212,9 @@ parse_number(Parser *ps)
     }
     char buf[64];
     memcpy(buf, start, len);
-    buf[len] = '\0';
-    char *endp = NULL;
-    double d   = g_ascii_strtod(buf, &endp);
+    buf[len]    = '\0';
+    char  *endp = NULL;
+    double d    = g_ascii_strtod(buf, &endp);
     if (!endp || *endp) {
         ps->err = TRUE;
         return NULL;
@@ -323,18 +338,18 @@ parse_value(Parser *ps)
         v = parse_object(ps);
     } else if (c == 't' && ps->end - ps->p >= 4 && !strncmp(ps->p, "true", 4)) {
         ps->p += 4;
-        v          = g_new0(JsonValue, 1);
-        v->type    = JSON_BOOL;
-        v->u.b     = TRUE;
+        v       = g_new0(JsonValue, 1);
+        v->type = JSON_BOOL;
+        v->u.b  = TRUE;
     } else if (c == 'f' && ps->end - ps->p >= 5 && !strncmp(ps->p, "false", 5)) {
         ps->p += 5;
-        v          = g_new0(JsonValue, 1);
-        v->type    = JSON_BOOL;
-        v->u.b     = FALSE;
+        v       = g_new0(JsonValue, 1);
+        v->type = JSON_BOOL;
+        v->u.b  = FALSE;
     } else if (c == 'n' && ps->end - ps->p >= 4 && !strncmp(ps->p, "null", 4)) {
         ps->p += 4;
-        v        = g_new0(JsonValue, 1);
-        v->type  = JSON_NULL;
+        v       = g_new0(JsonValue, 1);
+        v->type = JSON_NULL;
     } else if (c == '-' || (c >= '0' && c <= '9')) {
         v = parse_number(ps);
     } else {
@@ -351,8 +366,8 @@ json_parse(const char *text, gssize len)
         return NULL;
     if (len < 0)
         len = (gssize)strlen(text);
-    Parser ps = { .p = text, .end = text + len, .depth = 0, .err = FALSE };
-    JsonValue *v = parse_value(&ps);
+    Parser     ps = { .p = text, .end = text + len, .depth = 0, .err = FALSE };
+    JsonValue *v  = parse_value(&ps);
     if (!v || ps.err) {
         json_free(v);
         return NULL;

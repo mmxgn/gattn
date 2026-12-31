@@ -9,12 +9,11 @@
 static char *
 run_capture(const char *cwd, const char *const *args, int *exit_status)
 {
-    char *out = NULL;
-    int   st  = -1;
+    char   *out = NULL;
+    int     st  = -1;
     GError *err = NULL;
-    if (!g_spawn_sync(cwd, (char **)args, NULL,
-                      G_SPAWN_SEARCH_PATH | G_SPAWN_STDERR_TO_DEV_NULL, NULL, NULL, &out, NULL,
-                      &st, &err)) {
+    if (!g_spawn_sync(cwd, (char **)args, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_STDERR_TO_DEV_NULL,
+                      NULL, NULL, &out, NULL, &st, &err)) {
         g_clear_error(&err);
         if (exit_status)
             *exit_status = -1;
@@ -53,7 +52,7 @@ clean_title(const char *raw)
         return NULL;
     char *s = g_strdup(raw);
     g_strstrip(s);
-    GString *out = g_string_new(NULL);
+    GString *out   = g_string_new(NULL);
     gboolean space = FALSE;
     for (const char *p = s; *p; p++) {
         if (g_ascii_isspace(*p)) {
@@ -72,8 +71,8 @@ clean_title(const char *raw)
         return NULL;
     }
     if (g_utf8_strlen(res, -1) > 90) {
-        char *end = g_utf8_offset_to_pointer(res, 90);
-        *end      = '\0';
+        char *end   = g_utf8_offset_to_pointer(res, 90);
+        *end        = '\0';
         char *trunc = g_strdup_printf("%s…", res);
         g_free(res);
         res = trunc;
@@ -228,7 +227,7 @@ pi_scan_line(PiMeta *m, const char *line, gsize len)
 static void
 pi_scan_tail(const char *path, PiMeta *m)
 {
-    GFile *f = g_file_new_for_path(path);
+    GFile            *f  = g_file_new_for_path(path);
     GFileInputStream *in = g_file_read(f, NULL, NULL);
     g_object_unref(f);
     if (!in)
@@ -237,7 +236,7 @@ pi_scan_tail(const char *path, PiMeta *m)
         g_object_unref(in);
         return;
     }
-    goffset end = g_seekable_tell(G_SEEKABLE(in));
+    goffset end   = g_seekable_tell(G_SEEKABLE(in));
     goffset start = end > 32768 ? end - 32768 : 0;
     if (!g_seekable_seek(G_SEEKABLE(in), start, G_SEEK_SET, NULL, NULL)) {
         g_object_unref(in);
@@ -299,14 +298,14 @@ static void
 pi_read_meta(const char *path, const char *filename, PiMeta *m)
 {
     pi_meta_clear(m);
-    GFile *f = g_file_new_for_path(path);
+    GFile            *f  = g_file_new_for_path(path);
     GFileInputStream *in = g_file_read(f, NULL, NULL);
     g_object_unref(f);
     if (in) {
         GDataInputStream *dis = g_data_input_stream_new(G_INPUT_STREAM(in));
         for (int i = 0; i < 400; i++) {
-            gsize  len = 0;
-            char  *line = g_data_input_stream_read_line(dis, &len, NULL, NULL);
+            gsize len  = 0;
+            char *line = g_data_input_stream_read_line(dis, &len, NULL, NULL);
             if (!line)
                 break;
             pi_scan_line(m, line, len);
@@ -352,7 +351,7 @@ pi_list_sessions(const char *dir, GPtrArray *out)
     while ((name = g_dir_read_name(d))) {
         if (name[0] == '.' || !g_str_has_suffix(name, ".jsonl"))
             continue;
-        char *full = g_build_filename(path, name, NULL);
+        char    *full = g_build_filename(path, name, NULL);
         GStatBuf st;
         if (g_stat(full, &st) != 0) {
             g_free(full);
@@ -366,7 +365,7 @@ pi_list_sessions(const char *dir, GPtrArray *out)
             continue;
         }
         AgentSession *s = g_new0(AgentSession, 1);
-        s->kind          = AGENT_PI;
+        s->kind         = AGENT_PI;
         g_strlcpy(s->id, m.id, sizeof(s->id));
         g_strlcpy(s->dir, m.cwd[0] ? m.cwd : dir, sizeof(s->dir));
         s->title = m.title;
@@ -392,10 +391,10 @@ opencode_major_version(void)
     static int cached = -2;
     if (cached != -2)
         return cached;
-    cached = 0;
+    cached             = 0;
     const char *args[] = { "opencode", "--version", NULL };
-    int st = -1;
-    char *raw = run_capture(NULL, args, &st);
+    int         st     = -1;
+    char       *raw    = run_capture(NULL, args, &st);
     if (raw && st == 0) {
         char *digit = raw;
         while (*digit && !g_ascii_isdigit(*digit))
@@ -431,18 +430,18 @@ append_opencode_session(JsonValue *obj, const char *fallback_dir, GPtrArray *out
     const char *directory = json_string(json_object_get(obj, "directory"));
     if (directory && *directory && !paths_equal(directory, fallback_dir))
         return;
-    const char *title = json_string(json_object_get(obj, "title"));
-    double updated = json_number(json_object_get(obj, "updated"));
-    double created = json_number(json_object_get(obj, "created"));
+    const char *title   = json_string(json_object_get(obj, "title"));
+    double      updated = json_number(json_object_get(obj, "updated"));
+    double      created = json_number(json_object_get(obj, "created"));
     if (updated == 0)
         updated = json_number(json_object_get(obj, "time_updated"));
     if (created == 0)
         created = json_number(json_object_get(obj, "time_created"));
     AgentSession *s = g_new0(AgentSession, 1);
-    s->kind          = AGENT_OPENCODE;
+    s->kind         = AGENT_OPENCODE;
     g_strlcpy(s->id, id, sizeof(s->id));
     g_strlcpy(s->dir, directory && *directory ? directory : fallback_dir, sizeof(s->dir));
-    s->title = clean_title(title && *title ? title : id);
+    s->title     = clean_title(title && *title ? title : id);
     double stamp = updated > created ? updated : created;
     /* v2 CLI timestamps are milliseconds; v1 db timestamps are also ms. */
     s->mtime = stamp > 0 ? (guint64)(stamp / 1000.0) : 0;
@@ -484,8 +483,8 @@ opencode_list_sessions(const char *dir, GPtrArray *out)
         opencode_list_sessions_v1_db(dir, out);
         return;
     }
-    const char *args[] = { "opencode", "session", "list", "--format", "json", "--max-count",
-                           "100", NULL };
+    const char *args[]
+        = { "opencode", "session", "list", "--format", "json", "--max-count", "100", NULL };
     char *raw = run_capture(dir, args, NULL);
     if (raw) {
         JsonValue *root = json_parse(raw, -1);
@@ -611,9 +610,9 @@ agent_from_cmd(const char *cmd)
 {
     if (!cmd || !*cmd)
         return AGENT_NONE;
-    char **argv = NULL;
-    GError *err = NULL;
-    char *first = NULL;
+    char  **argv  = NULL;
+    GError *err   = NULL;
+    char   *first = NULL;
     if (g_shell_parse_argv(cmd, NULL, &argv, &err)) {
         if (argv && argv[0])
             first = g_strdup(argv[0]);
@@ -624,15 +623,15 @@ agent_from_cmd(const char *cmd)
         char *sp  = tmp;
         while (*sp && !g_ascii_isspace(*sp))
             sp++;
-        *sp = '\0';
+        *sp   = '\0';
         first = g_strdup(tmp);
         g_free(tmp);
     }
     if (!first)
         return AGENT_NONE;
     const char *base = strrchr(first, '/');
-    base = base ? base + 1 : first;
-    AgentKind kind = AGENT_NONE;
+    base             = base ? base + 1 : first;
+    AgentKind kind   = AGENT_NONE;
     if (strcmp(base, "opencode") == 0)
         kind = AGENT_OPENCODE;
     else if (strcmp(base, "pi") == 0)
@@ -644,10 +643,11 @@ agent_from_cmd(const char *cmd)
 gboolean
 agent_is_generic_name(const char *name)
 {
-    static const char *const names[] = { "",
-        "shell", "opencode", "pi", "pi-coding-agent", "bun", "deno", "node",
-        "nodejs", "python", "python3", "bash", "sh", "zsh", "fish", "dash", "ksh",
-        "agent", NULL };
+    static const char *const names[]
+        = { "",        "shell", "opencode", "pi",     "pi-coding-agent",
+            "bun",     "deno",  "node",     "nodejs", "python",
+            "python3", "bash",  "sh",       "zsh",    "fish",
+            "dash",    "ksh",   "agent",    NULL };
     if (!name)
         return TRUE;
     for (int i = 0; names[i]; i++)
@@ -660,8 +660,7 @@ static char *
 make_pi_id(void)
 {
     static gint counter = 0;
-    return g_strdup_printf("gattn-%d-%d-%08x", (int)getpid(), ++counter,
-                           (guint)g_random_int());
+    return g_strdup_printf("gattn-%d-%d-%08x", (int)getpid(), ++counter, (guint)g_random_int());
 }
 
 char *
@@ -714,7 +713,7 @@ agent_resume_cmd(AgentKind kind, const char *session_id)
 {
     if (!session_id || !*session_id)
         return NULL;
-    char *q = g_shell_quote(session_id);
+    char *q   = g_shell_quote(session_id);
     char *cmd = NULL;
     if (kind == AGENT_OPENCODE)
         cmd = g_strdup_printf("opencode --session %s", q);
@@ -754,17 +753,17 @@ agent_fork_cmd(AgentKind kind, const char *parent_session_id, const char *cwd,
             g_free(q);
             return cmd;
         }
-        char *path = g_strdup_printf("/api/session/%s/fork", parent_session_id);
+        char       *path   = g_strdup_printf("/api/session/%s/fork", parent_session_id);
         const char *args[] = { "opencode", "api", "POST", path, "--data", "{}", NULL };
-        int st = -1;
-        char *raw = run_capture(cwd, args, &st);
+        int         st     = -1;
+        char       *raw    = run_capture(cwd, args, &st);
         g_free(path);
         if (!raw)
             return NULL;
         char *new_id = NULL;
         if (st == 0) {
-            JsonValue *root = json_parse(raw, -1);
-            JsonValue *data = json_object_get(root, "data");
+            JsonValue  *root = json_parse(raw, -1);
+            JsonValue  *data = json_object_get(root, "data");
             const char *id   = json_string(json_object_get(data, "id"));
             if (id && *id)
                 new_id = g_strdup(id);
@@ -800,15 +799,15 @@ pi_find_session_file(const char *cwd, const char *session_id)
         g_free(dir);
         return NULL;
     }
-    char *best     = NULL;
+    char  *best    = NULL;
     gint64 best_mt = 0;
-    char suffix[200];
+    char   suffix[200];
     g_snprintf(suffix, sizeof(suffix), "_%s.jsonl", session_id);
     const char *name;
     while ((name = g_dir_read_name(d))) {
         if (!g_str_has_suffix(name, suffix))
             continue;
-        char *full = g_build_filename(dir, name, NULL);
+        char    *full = g_build_filename(dir, name, NULL);
         GStatBuf st;
         if (g_stat(full, &st) == 0 && st.st_mtime >= best_mt) {
             best_mt = st.st_mtime;
@@ -826,7 +825,7 @@ pi_find_session_file(const char *cwd, const char *session_id)
 static gboolean
 pi_file_state(const char *path, SessionState *out)
 {
-    GFile *f = g_file_new_for_path(path);
+    GFile            *f  = g_file_new_for_path(path);
     GFileInputStream *in = g_file_read(f, NULL, NULL);
     g_object_unref(f);
     if (!in)
@@ -841,7 +840,7 @@ pi_file_state(const char *path, SessionState *out)
         g_object_unref(in);
         return FALSE;
     }
-    GByteArray *arr   = g_byte_array_new();
+    GByteArray *arr = g_byte_array_new();
     guint8      chunk[8192];
     gssize      n;
     while ((n = g_input_stream_read(G_INPUT_STREAM(in), chunk, sizeof(chunk), NULL, NULL)) > 0)
@@ -852,9 +851,9 @@ pi_file_state(const char *path, SessionState *out)
         *out = SESSION_IDLE;
         return TRUE;
     }
-    const char *data = (const char *)arr->data;
-    gsize       len  = arr->len;
-    gsize       pos  = len;
+    const char *data  = (const char *)arr->data;
+    gsize       len   = arr->len;
+    gsize       pos   = len;
     gboolean    found = FALSE;
     while (pos > 0) {
         while (pos > 0 && (data[pos - 1] == '\n' || data[pos - 1] == '\r'))
@@ -880,23 +879,24 @@ pi_file_state(const char *path, SessionState *out)
                             *out  = SESSION_WORKING;
                             found = TRUE;
                         } else if (strcmp(role, "assistant") == 0) {
-                            gboolean tool_call = FALSE;
-                            JsonValue *content = json_object_get(msg, "content");
+                            gboolean   tool_call = FALSE;
+                            JsonValue *content   = json_object_get(msg, "content");
                             if (json_type(content) == JSON_ARRAY) {
                                 guint cnt = json_array_len(content);
                                 for (guint i = 0; i < cnt; i++) {
-                                    JsonValue  *blk  = json_array_get(content, i);
-                                    const char *bt   = json_type(blk) == JSON_OBJECT
-                                                           ? json_string(json_object_get(blk, "type"))
-                                                           : NULL;
-                                    if (bt && (strcmp(bt, "toolCall") == 0
-                                               || strcmp(bt, "tool_call") == 0))
+                                    JsonValue  *blk = json_array_get(content, i);
+                                    const char *bt  = json_type(blk) == JSON_OBJECT
+                                                          ? json_string(json_object_get(blk, "type"))
+                                                          : NULL;
+                                    if (bt
+                                        && (strcmp(bt, "toolCall") == 0
+                                            || strcmp(bt, "tool_call") == 0))
                                         tool_call = TRUE;
                                 }
                             }
                             const char *stop = json_string(json_object_get(msg, "stopReason"));
-                            if (stop && (strcmp(stop, "toolUse") == 0
-                                         || strcmp(stop, "tool_use") == 0))
+                            if (stop
+                                && (strcmp(stop, "toolUse") == 0 || strcmp(stop, "tool_use") == 0))
                                 tool_call = TRUE;
                             *out  = tool_call ? SESSION_WORKING : SESSION_NEEDS_INPUT;
                             found = TRUE;
@@ -925,9 +925,9 @@ opencode_state(const char *session_id, SessionState *out)
         return FALSE;
     if (opencode_major_version() < 2)
         return FALSE; /* v1: fall back to hook file / terminal activity */
-    int         st   = -1;
+    int         st            = -1;
     const char *active_args[] = { "opencode", "api", "GET", "/api/session/active", NULL };
-    char       *raw  = run_capture(NULL, active_args, &st);
+    char       *raw           = run_capture(NULL, active_args, &st);
     if (!raw)
         return FALSE;
     JsonValue *root = json_parse(raw, -1);
@@ -946,9 +946,9 @@ opencode_state(const char *session_id, SessionState *out)
         *out = SESSION_NEEDS_INPUT;
         return TRUE;
     }
-    char *path = g_strdup_printf("/api/session/%s/permission", session_id);
+    char       *path        = g_strdup_printf("/api/session/%s/permission", session_id);
     const char *perm_args[] = { "opencode", "api", "GET", path, NULL };
-    raw = run_capture(NULL, perm_args, &st);
+    raw                     = run_capture(NULL, perm_args, &st);
     g_free(path);
     if (raw && st == 0) {
         JsonValue *proot = json_parse(raw, -1);
@@ -972,8 +972,8 @@ agent_discover_session(Session *s)
         return s && s->session_id[0];
     if (s->session_id[0])
         return TRUE;
-    const char *dir    = s->launch_dir[0] ? s->launch_dir : s->cwd;
-    gint64      cutoff = (s->spawned_at_ms > 5000) ? s->spawned_at_ms - 5000 : 0;
+    const char *dir     = s->launch_dir[0] ? s->launch_dir : s->cwd;
+    gint64      cutoff  = (s->spawned_at_ms > 5000) ? s->spawned_at_ms - 5000 : 0;
     char       *best_id = NULL;
     if (opencode_major_version() == 1) {
         char *q   = sql_quote(dir);
@@ -997,8 +997,8 @@ agent_discover_session(Session *s)
             json_free(root);
         }
     } else {
-        const char *args[] = { "opencode", "session", "list", "--format", "json",
-                               "--max-count", "20", NULL };
+        const char *args[]
+            = { "opencode", "session", "list", "--format", "json", "--max-count", "20", NULL };
         char *raw = run_capture(dir, args, NULL);
         if (raw) {
             JsonValue *root = json_parse(raw, -1);
@@ -1011,8 +1011,7 @@ agent_discover_session(Session *s)
                     const char *id  = json_string(json_object_get(obj, "id"));
                     if (!id || !*id)
                         continue;
-                    const char *directory =
-                        json_string(json_object_get(obj, "directory"));
+                    const char *directory = json_string(json_object_get(obj, "directory"));
                     if (directory && *directory && !paths_equal(directory, dir))
                         continue;
                     double updated = json_number(json_object_get(obj, "updated"));
@@ -1052,7 +1051,7 @@ agent_poll_state(Session *s, SessionState *out)
     if (!s || !out)
         return FALSE;
     if (s->agent == AGENT_PI) {
-        const char *dir = s->launch_dir[0] ? s->launch_dir : s->cwd;
+        const char *dir  = s->launch_dir[0] ? s->launch_dir : s->cwd;
         char       *file = pi_find_session_file(dir, s->session_id);
         if (!file)
             return FALSE;
